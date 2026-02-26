@@ -1,0 +1,520 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Bloomberg Terminal</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600;700&display=swap');
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: 'IBM Plex Mono', monospace; background: #0a0a0a; color: #c8c8c8; font-size: 12px; min-height: 100vh; }
+
+  #topbar { background: #cc0000; padding: 5px 14px; display: flex; align-items: center; gap: 14px; border-bottom: 2px solid #ff0000; flex-wrap: wrap; }
+  .logo { color: #fff; font-weight: 700; font-size: 13px; letter-spacing: 2px; }
+  #tickerInput { background: #000; color: #ffcc00; border: 1px solid #ff4400; padding: 3px 8px; font-family: inherit; font-size: 13px; width: 110px; text-transform: uppercase; outline: none; }
+  #goBtn { background: #ff4400; color: #fff; border: none; padding: 4px 12px; cursor: pointer; font-family: inherit; font-size: 11px; font-weight: bold; }
+  #goBtn:hover { background: #ff6600; }
+  #clock { color: #ffcc00; font-size: 11px; margin-left: auto; }
+  #exportBtn { background: #004400; color: #00ff88; border: 1px solid #00ff88; padding: 3px 10px; cursor: pointer; font-family: inherit; font-size: 10px; font-weight: bold; display: none; }
+  #exportBtn:hover { background: #006600; }
+
+  #quoteBar { background: #111; border-bottom: 1px solid #333; padding: 7px 14px; display: flex; align-items: center; gap: 18px; flex-wrap: wrap; min-height: 46px; }
+  .qticker { color: #ffcc00; font-size: 16px; font-weight: bold; }
+  .qprice { color: #fff; font-size: 20px; font-weight: bold; }
+  .pos { color: #00ff88; } .neg { color: #ff4466; } .yellow { color: #ffcc00; }
+  .qmeta span { color: #aaa; margin-right: 12px; font-size: 11px; }
+  .qmeta span b { color: #fff; }
+
+  #tabs { background: #0f0f0f; border-bottom: 1px solid #333; display: flex; overflow-x: auto; }
+  .tab { background: transparent; color: #888; border: none; border-right: 1px solid #222; padding: 7px 14px; cursor: pointer; font-family: inherit; font-size: 11px; font-weight: bold; letter-spacing: 1px; white-space: nowrap; }
+  .tab.active { background: #cc0000; color: #fff; }
+  .tab:hover:not(.active) { background: #1a1a1a; color: #ccc; }
+
+  #content { padding: 14px; }
+  .loading { color: #ffcc00; text-align: center; padding: 60px; font-size: 14px; }
+  .error { color: #ff4466; padding: 20px; line-height: 1.8; }
+
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .sec { margin-bottom: 16px; }
+  .sec-title { background: #1a1a1a; border-left: 3px solid #cc0000; padding: 3px 8px; color: #ffcc00; font-size: 11px; font-weight: bold; letter-spacing: 1px; margin-bottom: 8px; }
+  .row { display: flex; justify-content: space-between; padding: 3px 2px; border-bottom: 1px solid #141414; align-items: center; }
+  .row .lbl { color: #666; }
+  .row .val { color: #fff; font-weight: 600; }
+
+  .score-badge { display: inline-block; padding: 1px 6px; border-radius: 2px; font-size: 10px; font-weight: bold; margin-left: 6px; }
+  .score-green { background: #003300; color: #00ff88; border: 1px solid #00ff88; }
+  .score-yellow { background: #333300; color: #ffcc00; border: 1px solid #ffcc00; }
+  .score-red { background: #330000; color: #ff4466; border: 1px solid #ff4466; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 11px; }
+  th { color: #ffcc00; padding: 4px 8px; text-align: right; border-bottom: 1px solid #333; font-weight: 600; font-size: 10px; }
+  th:first-child { text-align: left; }
+  td { padding: 3px 8px; border-bottom: 1px solid #141414; color: #fff; text-align: right; }
+  td:first-child { text-align: left; color: #777; font-size: 11px; }
+  tr:hover td { background: #111; }
+
+  .news-item { border-bottom: 1px solid #1a1a1a; padding: 8px 0; display: flex; gap: 10px; }
+  .news-date { color: #555; min-width: 80px; font-size: 10px; padding-top: 2px; }
+  .news-body a { color: #ffcc00; text-decoration: none; font-size: 12px; display: block; margin-bottom: 2px; }
+  .news-body a:hover { color: #fff; }
+  .news-meta { color: #555; font-size: 10px; }
+
+  .dcf-box { background: #111; border: 1px solid #333; padding: 14px; margin-bottom: 12px; }
+  .dcf-input { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; flex-wrap: wrap; }
+  .dcf-input label { color: #888; font-size: 11px; min-width: 200px; }
+  .dcf-input input { background: #1a1a1a; color: #ffcc00; border: 1px solid #444; padding: 3px 8px; font-family: inherit; font-size: 12px; width: 100px; outline: none; }
+  .dcf-result { background: #0a1a0a; border: 1px solid #00ff88; padding: 14px; margin-top: 12px; }
+  .dcf-result .fair-value { color: #00ff88; font-size: 24px; font-weight: bold; }
+  #calcDCF { background: #cc0000; color: #fff; border: none; padding: 6px 16px; cursor: pointer; font-family: inherit; font-size: 11px; font-weight: bold; margin-top: 8px; }
+  #calcDCF:hover { background: #ff0000; }
+
+  .pt-item { border-bottom: 1px solid #1a1a1a; padding: 5px 2px; display: flex; justify-content: space-between; align-items: center; }
+  .pt-firm { color: #aaa; font-size: 11px; }
+  .pt-action { font-size: 10px; padding: 1px 6px; border-radius: 2px; }
+  .pt-buy { background: #003300; color: #00ff88; }
+  .pt-hold { background: #333300; color: #ffcc00; }
+  .pt-sell { background: #330000; color: #ff4466; }
+
+  .company-name { color: #ffcc00; font-size: 14px; font-weight: bold; margin-bottom: 4px; }
+  .company-sub { color: #888; font-size: 11px; margin-bottom: 8px; }
+  .company-desc { color: #b0b0b0; line-height: 1.7; font-size: 11px; }
+  .note { color: #444; font-size: 10px; margin-top: 6px; font-style: italic; }
+
+  @media(max-width:700px){ .grid2{grid-template-columns:1fr;} .qmeta{display:none;} }
+</style>
+</head>
+<body>
+
+<div id="topbar">
+  <span class="logo">▶ BLOOMBERG TERMINAL</span>
+  <input type="text" id="tickerInput" value="AAPL" placeholder="TICKER" />
+  <button id="goBtn" onclick="loadTicker()">GO</button>
+  <button id="exportBtn" onclick="exportExcel()">⬇ EXPORT EXCEL</button>
+  <span id="clock"></span>
+</div>
+
+<div id="quoteBar"><span style="color:#444">Enter a ticker and press GO</span></div>
+
+<div id="tabs">
+  <button class="tab active" onclick="switchTab('overview',this)">[1] OVERVIEW</button>
+  <button class="tab" onclick="switchTab('ratios',this)">[2] RATIOS</button>
+  <button class="tab" onclick="switchTab('financials',this)">[3] FINANCIALS</button>
+  <button class="tab" onclick="switchTab('dcf',this)">[4] DCF</button>
+  <button class="tab" onclick="switchTab('targets',this)">[5] PRICE TARGETS</button>
+  <button class="tab" onclick="switchTab('news',this)">[6] NEWS</button>
+</div>
+
+<div id="content"><div class="loading">⟳ Enter a ticker above and press GO</div></div>
+
+<script>
+const AV_KEY = "6W59T0OGEJW4RJDN";
+const PROXY = url => `https://api.allorigins.win/get?url=${encodeURIComponent(url)}`;
+const YF_BASE = "https://query1.finance.yahoo.com";
+
+let STATE = {};
+let currentTab = "overview";
+
+const fmtN = (n,d=2) => { const x=parseFloat(n); return isNaN(x)?n||"N/A":x.toLocaleString("en-US",{minimumFractionDigits:d,maximumFractionDigits:d}); };
+const fmtB = n => { const x=parseFloat(n); if(isNaN(x)) return n||"N/A"; const a=Math.abs(x); if(a>=1e12) return (x/1e12).toFixed(2)+"T"; if(a>=1e9) return (x/1e9).toFixed(2)+"B"; if(a>=1e6) return (x/1e6).toFixed(2)+"M"; return fmtN(x); };
+const fmtP = n => { const x=parseFloat(n); return isNaN(x)?n||"N/A":(x>=0?"+":"")+x.toFixed(2)+"%"; };
+const pct = n => { const x=parseFloat(n); return isNaN(x)?n||"N/A":(x*100).toFixed(2)+"%"; };
+const clr = n => parseFloat(n)>0?"pos":parseFloat(n)<0?"neg":"";
+
+function tick(){ document.getElementById("clock").textContent=new Date().toLocaleTimeString(); }
+setInterval(tick,1000); tick();
+document.getElementById("tickerInput").addEventListener("keydown",e=>{ if(e.key==="Enter") loadTicker(); });
+
+async function avFetch(params){
+  const r=await fetch("https://www.alphavantage.co/query?"+new URLSearchParams({...params,apikey:AV_KEY}));
+  return r.json();
+}
+
+async function yfProxy(path){
+  try{
+    const r=await fetch(PROXY(`${YF_BASE}/${path}`));
+    const j=await r.json();
+    return JSON.parse(j.contents);
+  }catch(e){ return null; }
+}
+
+async function loadTicker(){
+  const sym=document.getElementById("tickerInput").value.toUpperCase().trim();
+  if(!sym) return;
+  document.getElementById("content").innerHTML=`<div class="loading">⟳ Fetching data for ${sym}...</div>`;
+  document.getElementById("quoteBar").innerHTML=`<span style="color:#555">Loading ${sym}...</span>`;
+  document.getElementById("exportBtn").style.display="none";
+
+  try{
+    const [avOv, yfChart, yfSummary, yfIncome, yfBalance, yfCF, yfSearch] = await Promise.all([
+      avFetch({function:"OVERVIEW",symbol:sym}),
+      yfProxy(`v8/finance/chart/${sym}?interval=1d&range=1d`),
+      yfProxy(`v10/finance/quoteSummary/${sym}?modules=financialData,defaultKeyStatistics,summaryDetail,earningsTrend,recommendationTrend,upgradeDowngradeHistory`),
+      yfProxy(`v10/finance/quoteSummary/${sym}?modules=incomeStatementHistory`),
+      yfProxy(`v10/finance/quoteSummary/${sym}?modules=balanceSheetHistory`),
+      yfProxy(`v10/finance/quoteSummary/${sym}?modules=cashflowStatementHistory`),
+      yfProxy(`v1/finance/search?q=${sym}&newsCount=10`),
+    ]);
+
+    const meta=yfChart?.chart?.result?.[0]?.meta;
+    if(!meta){ document.getElementById("content").innerHTML=`<div class="error">Ticker "${sym}" not found.</div>`; return; }
+
+    STATE={sym,meta,avOv:avOv||{},yfSummary,yfIncome,yfBalance,yfCF,yfSearch};
+    renderQuoteBar();
+    renderTab(currentTab);
+    document.getElementById("exportBtn").style.display="inline-block";
+  }catch(e){
+    document.getElementById("content").innerHTML=`<div class="error">Error: ${e.message}</div>`;
+  }
+}
+
+function renderQuoteBar(){
+  const m=STATE.meta; const o=STATE.avOv;
+  const fd=STATE.yfSummary?.quoteSummary?.result?.[0]?.financialData||{};
+  const price=m.regularMarketPrice; const prev=m.chartPreviousClose||m.previousClose||price;
+  const chg=price-prev; const chgPct=(chg/prev)*100;
+  document.getElementById("quoteBar").innerHTML=`
+    <div><span class="qticker">${m.symbol}</span><span style="color:#555;font-size:10px;margin-left:6px">${m.exchangeName||""}</span></div>
+    <div class="qprice">$${fmtN(price)}</div>
+    <div class="${clr(chg)}">${chg>=0?"▲":"▼"} ${fmtN(Math.abs(chg))} (${fmtN(Math.abs(chgPct))}%)</div>
+    <div class="qmeta">
+      <span>52W H: <b class="pos">$${fmtN(m.fiftyTwoWeekHigh)}</b></span>
+      <span>52W L: <b class="neg">$${fmtN(m.fiftyTwoWeekLow)}</b></span>
+      <span>Mkt Cap: <b>${fmtB(o.MarketCapitalization)}</b></span>
+      <span>P/E: <b>${fmtN(o.PERatio)}</b></span>
+      <span>Analyst Target: <b class="yellow">$${fmtN(fd.targetMeanPrice?.raw)}</b></span>
+    </div>
+  `;
+}
+
+function switchTab(tab,btn){
+  currentTab=tab;
+  document.querySelectorAll(".tab").forEach(t=>t.classList.remove("active"));
+  btn.classList.add("active");
+  if(STATE.meta) renderTab(tab);
+}
+function renderTab(tab){
+  const fns={overview:renderOverview,ratios:renderRatios,financials:renderFinancials,dcf:renderDCF,targets:renderTargets,news:renderNews};
+  document.getElementById("content").innerHTML=fns[tab]?fns[tab]():"";
+}
+
+const sec=(title,inner)=>`<div class="sec"><div class="sec-title">${title}</div>${inner}</div>`;
+const row=(label,val,cls="",hint="")=>{
+  const badge=hint?`<span class="score-badge score-${hint}">${hint==="green"?"✓":hint==="red"?"✗":"~"}</span>`:"";
+  return `<div class="row"><span class="lbl">${label}</span><span class="val ${cls}">${val}${badge}</span></div>`;
+};
+
+function renderOverview(){
+  const o=STATE.avOv; const m=STATE.meta;
+  const fd=STATE.yfSummary?.quoteSummary?.result?.[0]?.financialData||{};
+  return `<div class="grid2">
+    <div>
+      ${sec("COMPANY",`
+        <div class="company-name">${o.Name||m.symbol}</div>
+        <div class="company-sub">${o.Sector||""} | ${o.Industry||""}</div>
+        <div class="company-desc">${(o.Description||"N/A").slice(0,500)}${(o.Description||"").length>500?"...":""}</div>
+      `)}
+      ${sec("PRICE DATA",`
+        ${row("Current Price","$"+fmtN(m.regularMarketPrice),"yellow")}
+        ${row("52W High","$"+fmtN(m.fiftyTwoWeekHigh),"pos")}
+        ${row("52W Low","$"+fmtN(m.fiftyTwoWeekLow),"neg")}
+        ${row("50D MA","$"+fmtN(m.fiftyDayAverage))}
+        ${row("200D MA","$"+fmtN(m.twoHundredDayAverage))}
+        ${row("Beta",fmtN(o.Beta))}
+        ${row("Analyst Target","$"+fmtN(fd.targetMeanPrice?.raw),"yellow")}
+      `)}
+    </div>
+    <div>
+      ${sec("VALUATION",`
+        ${row("P/E (TTM)",fmtN(o.PERatio))}
+        ${row("Forward P/E",fmtN(o.ForwardPE))}
+        ${row("P/S (TTM)",fmtN(o.PriceToSalesRatioTTM))}
+        ${row("P/B",fmtN(o.PriceToBookRatio))}
+        ${row("EV/EBITDA",fmtN(o.EVToEBITDA))}
+        ${row("PEG",fmtN(o.PEGRatio))}
+      `)}
+      ${sec("KEY FUNDAMENTALS",`
+        ${row("Revenue (TTM)",fmtB(o.RevenueTTM))}
+        ${row("Gross Profit (TTM)",fmtB(o.GrossProfitTTM))}
+        ${row("EBITDA",fmtB(o.EBITDA))}
+        ${row("Net Income (TTM)",fmtB(o.NetIncomeTTM))}
+        ${row("EPS (TTM)","$"+fmtN(o.EPS))}
+        ${row("Dividend Yield",pct(o.DividendYield))}
+      `)}
+    </div>
+  </div>`;
+}
+
+function renderRatios(){
+  const o=STATE.avOv;
+  const fd=STATE.yfSummary?.quoteSummary?.result?.[0]?.financialData||{};
+  const sm=(v,g,ok)=>{ const x=parseFloat(v); return isNaN(x)?"":x>=g?"green":x>=ok?"yellow":"red"; };
+  const sr=(v,g,ok)=>{ const x=parseFloat(v); return isNaN(x)?"":x<=g?"green":x<=ok?"yellow":"red"; };
+  return `<div class="grid2">
+    <div>
+      ${sec("PROFITABILITY",`
+        ${row("Gross Margin",pct(o.GrossProfitTTM&&o.RevenueTTM?o.GrossProfitTTM/o.RevenueTTM:null),"",sm(o.GrossProfitTTM&&o.RevenueTTM?o.GrossProfitTTM/o.RevenueTTM:null,0.4,0.2))}
+        ${row("Operating Margin",pct(o.OperatingMarginTTM),"",sm(o.OperatingMarginTTM,0.2,0.1))}
+        ${row("Net Margin",pct(o.ProfitMargin),"",sm(o.ProfitMargin,0.15,0.05))}
+        ${row("ROE",pct(o.ReturnOnEquityTTM),"",sm(o.ReturnOnEquityTTM,0.15,0.08))}
+        ${row("ROA",pct(o.ReturnOnAssetsTTM),"",sm(o.ReturnOnAssetsTTM,0.1,0.05))}
+        ${row("Revenue Growth YoY",fmtP((fd.revenueGrowth?.raw||0)*100),"",sm(fd.revenueGrowth?.raw,0.15,0.05))}
+        ${row("Earnings Growth YoY",fmtP((fd.earningsGrowth?.raw||0)*100),"",sm(fd.earningsGrowth?.raw,0.15,0.05))}
+      `)}
+      ${sec("DIVIDENDS & RETURNS",`
+        ${row("Dividend/Share","$"+fmtN(o.DividendPerShare))}
+        ${row("Dividend Yield",pct(o.DividendYield))}
+        ${row("Payout Date",o.DividendDate||"N/A")}
+        ${row("EPS (TTM)","$"+fmtN(o.EPS))}
+        ${row("EPS Diluted","$"+fmtN(o.DilutedEPSTTM))}
+        ${row("Book Value/Share","$"+fmtN(o.BookValue))}
+      `)}
+    </div>
+    <div>
+      ${sec("VALUATION RATIOS",`
+        ${row("P/E (TTM)",fmtN(o.PERatio),"",sr(o.PERatio,15,25))}
+        ${row("Forward P/E",fmtN(o.ForwardPE),"",sr(o.ForwardPE,15,25))}
+        ${row("P/S (TTM)",fmtN(o.PriceToSalesRatioTTM),"",sr(o.PriceToSalesRatioTTM,2,5))}
+        ${row("P/B",fmtN(o.PriceToBookRatio),"",sr(o.PriceToBookRatio,1,3))}
+        ${row("EV/EBITDA",fmtN(o.EVToEBITDA),"",sr(o.EVToEBITDA,10,20))}
+        ${row("PEG",fmtN(o.PEGRatio),"",sr(o.PEGRatio,1,2))}
+      `)}
+      ${sec("LIQUIDITY & LEVERAGE",`
+        ${row("Current Ratio",fmtN(fd.currentRatio?.raw),"",sm(fd.currentRatio?.raw,1.5,1))}
+        ${row("Quick Ratio",fmtN(fd.quickRatio?.raw),"",sm(fd.quickRatio?.raw,1,0.7))}
+        ${row("Debt/Equity",fmtN(fd.debtToEquity?.raw),"",sr(fd.debtToEquity?.raw,50,100))}
+        ${row("Free Cash Flow",fmtB(fd.freeCashflow?.raw),"pos")}
+        ${row("Operating CF",fmtB(fd.operatingCashflow?.raw))}
+        ${row("Total Debt",fmtB(fd.totalDebt?.raw))}
+      `)}
+    </div>
+  </div>
+  <p class="note">✓ = Strong / ~ = Acceptable / ✗ = Weak — benchmarks based on general market standards. Not investment advice.</p>`;
+}
+
+function renderFinancials(){
+  const inc=(STATE.yfIncome?.quoteSummary?.result?.[0]?.incomeStatementHistory?.incomeStatementHistory)||[];
+  const bal=(STATE.yfBalance?.quoteSummary?.result?.[0]?.balanceSheetHistory?.balanceSheetStatements)||[];
+  const cf=(STATE.yfCF?.quoteSummary?.result?.[0]?.cashflowStatementHistory?.cashflowStatements)||[];
+  const th=rows=>rows.slice(0,4).map(r=>`<th>${(r.endDate?.fmt||"").slice(0,4)}</th>`).join("");
+  const tr=(label,key,rows)=>`<tr><td>${label}</td>${rows.slice(0,4).map(r=>`<td>${fmtB(r[key]?.raw)}</td>`).join("")}</tr>`;
+  return `
+    ${sec("INCOME STATEMENT — Annual (USD)",`<table><thead><tr><th>Metric</th>${th(inc)}</tr></thead><tbody>
+      ${tr("Total Revenue","totalRevenue",inc)}
+      ${tr("Cost of Revenue","costOfRevenue",inc)}
+      ${tr("Gross Profit","grossProfit",inc)}
+      ${tr("R&D","researchDevelopment",inc)}
+      ${tr("Operating Income","operatingIncome",inc)}
+      ${tr("EBITDA","ebitda",inc)}
+      ${tr("Net Income","netIncome",inc)}
+      ${tr("EPS Diluted","dilutedEPS",inc)}
+    </tbody></table>`)}
+    ${sec("BALANCE SHEET — Annual (USD)",`<table><thead><tr><th>Metric</th>${th(bal)}</tr></thead><tbody>
+      ${tr("Total Assets","totalAssets",bal)}
+      ${tr("Total Liabilities","totalLiab",bal)}
+      ${tr("Stockholder Equity","totalStockholderEquity",bal)}
+      ${tr("Cash & Equiv","cash",bal)}
+      ${tr("Short-term Investments","shortTermInvestments",bal)}
+      ${tr("Total Debt","shortLongTermDebt",bal)}
+      ${tr("Retained Earnings","retainedEarnings",bal)}
+    </tbody></table>`)}
+    ${sec("CASH FLOW — Annual (USD)",`<table><thead><tr><th>Metric</th>${th(cf)}</tr></thead><tbody>
+      ${tr("Operating CF","totalCashFromOperatingActivities",cf)}
+      ${tr("Capex","capitalExpenditures",cf)}
+      ${tr("Free Cash Flow","freeCashFlow",cf)}
+      ${tr("Dividends Paid","dividendsPaid",cf)}
+      ${tr("Stock Buybacks","repurchaseOfStock",cf)}
+      ${tr("Net Borrowings","netBorrowings",cf)}
+    </tbody></table>`)}
+  `;
+}
+
+function renderDCF(){
+  const o=STATE.avOv||{};
+  const et=STATE.yfSummary?.quoteSummary?.result?.[0]?.earningsTrend?.trend||[];
+  const nextEPS=et.find(t=>t.period==="+1y")?.earningsEstimate?.avg?.raw||parseFloat(o.EPS)||0;
+  const g5=et.find(t=>t.period==="+5y")?.growth?.raw;
+  const growthPct=g5?+(g5*100).toFixed(1):12;
+  return `
+    <div class="dcf-box">
+      <div class="sec-title">DCF VALUATION — ANALYST EPS ESTIMATES</div>
+      <p style="color:#666;font-size:11px;margin-bottom:14px">Intrinsic value via discounted future earnings. Pre-filled with analyst consensus estimates.</p>
+      <div class="dcf-input"><label>EPS TTM (actual)</label><input id="dcfEPS" value="${fmtN(parseFloat(o.EPS)||0,2)}" /></div>
+      <div class="dcf-input"><label>Next Year EPS (analyst est.)</label><input id="dcfNextEPS" value="${fmtN(nextEPS,2)}" /></div>
+      <div class="dcf-input"><label>EPS Growth Yr 1–5 (%)</label><input id="dcfG1" value="${growthPct}" /></div>
+      <div class="dcf-input"><label>EPS Growth Yr 6–10 (%)</label><input id="dcfG2" value="${(growthPct*0.6).toFixed(1)}" /></div>
+      <div class="dcf-input"><label>Terminal Growth Rate (%)</label><input id="dcfGT" value="3" /></div>
+      <div class="dcf-input"><label>Discount Rate / WACC (%)</label><input id="dcfWACC" value="10" /></div>
+      <div class="dcf-input"><label>Exit P/E Multiple</label><input id="dcfPE" value="${fmtN(Math.min(parseFloat(o.ForwardPE)||20,35),1)}" /></div>
+      <button id="calcDCF" onclick="calcDCF()">▶ CALCULATE INTRINSIC VALUE</button>
+      <div id="dcfResult"></div>
+    </div>
+    <p class="note">* Analyst estimates from Yahoo Finance. DCF is a simplified model for reference only. Not investment advice.</p>
+  `;
+}
+
+function calcDCF(){
+  const eps=parseFloat(document.getElementById("dcfEPS").value)||0;
+  const nEPS=parseFloat(document.getElementById("dcfNextEPS").value)||eps;
+  const g1=parseFloat(document.getElementById("dcfG1").value)/100;
+  const g2=parseFloat(document.getElementById("dcfG2").value)/100;
+  const wacc=parseFloat(document.getElementById("dcfWACC").value)/100;
+  const exitPE=parseFloat(document.getElementById("dcfPE").value)||20;
+  const price=STATE.meta?.regularMarketPrice||0;
+
+  let epsArr=[nEPS];
+  for(let i=1;i<5;i++) epsArr.push(epsArr[epsArr.length-1]*(1+g1));
+  for(let i=0;i<5;i++) epsArr.push(epsArr[epsArr.length-1]*(1+g2));
+
+  let pv=0;
+  epsArr.forEach((e,i)=>{ pv+=e/Math.pow(1+wacc,i+1); });
+
+  const terminal=epsArr[9]*exitPE;
+  const pvT=terminal/Math.pow(1+wacc,10);
+  const intrinsic=pv+pvT;
+  const upside=((intrinsic-price)/price)*100;
+  const verdict=upside>25?"UNDERVALUED":upside>5?"FAIRLY VALUED":upside>-10?"SLIGHTLY OVERVALUED":"OVERVALUED";
+  const vc=upside>25?"score-green":upside>5?"score-yellow":"score-red";
+
+  document.getElementById("dcfResult").innerHTML=`
+    <div class="dcf-result">
+      <div style="display:flex;justify-content:space-between;margin-bottom:14px">
+        <div><div style="color:#888;font-size:10px;margin-bottom:2px">INTRINSIC VALUE</div><div class="fair-value">$${fmtN(intrinsic)}</div></div>
+        <div style="text-align:right"><div style="color:#888;font-size:10px;margin-bottom:2px">CURRENT PRICE</div><div style="color:#fff;font-size:20px;font-weight:bold">$${fmtN(price)}</div></div>
+      </div>
+      ${row("Upside / Downside","<span class='"+clr(upside)+"'>"+fmtN(upside)+"%</span>")}
+      ${row("PV of 10yr Earnings","$"+fmtN(pv))}
+      ${row("PV Terminal Value","$"+fmtN(pvT))}
+      <div style="margin-top:12px"><span class="score-badge ${vc}" style="font-size:13px;padding:4px 14px">${verdict}</span></div>
+    </div>
+  `;
+}
+
+function renderTargets(){
+  const fd=STATE.yfSummary?.quoteSummary?.result?.[0]?.financialData||{};
+  const udh=(STATE.yfSummary?.quoteSummary?.result?.[0]?.upgradeDowngradeHistory?.history||[]).slice(0,15);
+  const rt=STATE.yfSummary?.quoteSummary?.result?.[0]?.recommendationTrend?.trend||[];
+  const price=STATE.meta?.regularMarketPrice||0;
+  const target=fd.targetMeanPrice?.raw;
+  const ac=a=>{ const l=(a||"").toLowerCase(); return l.includes("buy")||l.includes("outperform")||l.includes("overweight")?"pt-buy":l.includes("sell")||l.includes("underperform")||l.includes("underweight")?"pt-sell":"pt-hold"; };
+
+  return `<div class="grid2">
+    <div>
+      ${sec("CONSENSUS PRICE TARGET",`
+        ${row("Mean Target","$"+fmtN(target),"yellow")}
+        ${row("Median Target","$"+fmtN(fd.targetMedianPrice?.raw),"yellow")}
+        ${row("High Target","$"+fmtN(fd.targetHighPrice?.raw),"pos")}
+        ${row("Low Target","$"+fmtN(fd.targetLowPrice?.raw),"neg")}
+        ${row("Current Price","$"+fmtN(price))}
+        ${row("Upside to Mean",fmtP(target&&price?((target-price)/price)*100:null),target>price?"pos":"neg")}
+        ${row("Upside to High",fmtP(fd.targetHighPrice?.raw&&price?(((fd.targetHighPrice?.raw)-price)/price)*100:null),"pos")}
+        ${row("# Analysts",fd.numberOfAnalystOpinions?.raw||"N/A")}
+        ${row("Consensus",(fd.recommendationKey||"N/A").toUpperCase(),fd.recommendationKey?.includes("buy")?"pos":"yellow")}
+      `)}
+      ${sec("RECOMMENDATION TREND",
+        rt.slice(0,3).map(t=>`
+          <div style="margin-bottom:8px">
+            <div style="color:#666;font-size:10px;margin-bottom:3px">${t.period}</div>
+            <div style="display:flex;gap:10px;font-size:11px;flex-wrap:wrap">
+              <span class="pos">Strong Buy: ${t.strongBuy}</span>
+              <span class="pos">Buy: ${t.buy}</span>
+              <span class="yellow">Hold: ${t.hold}</span>
+              <span class="neg">Sell: ${t.sell}</span>
+              <span class="neg">Strong Sell: ${t.strongSell}</span>
+            </div>
+          </div>
+        `).join("")
+      )}
+    </div>
+    <div>
+      ${sec("RECENT UPGRADES / DOWNGRADES",
+        udh.length?udh.map(u=>`
+          <div class="pt-item">
+            <span class="pt-firm">${u.firm||"Unknown"}</span>
+            <span style="display:flex;gap:6px;align-items:center">
+              <span style="color:#444;font-size:10px">${u.epochGradeDate?new Date(u.epochGradeDate*1000).toISOString().slice(0,10):""}</span>
+              <span class="pt-action ${ac(u.toGrade)}">${u.toGrade||u.action||""}</span>
+            </span>
+          </div>
+        `).join(""):
+        `<div style="color:#555;padding:12px">No recent data available.</div>`
+      )}
+    </div>
+  </div>`;
+}
+
+function renderNews(){
+  const news=STATE.yfSearch?.news||[];
+  if(!news.length) return `<div class="error">No news found for this ticker.</div>`;
+  return sec("LATEST NEWS",news.map(n=>`
+    <div class="news-item">
+      <div class="news-date">${n.providerPublishTime?new Date(n.providerPublishTime*1000).toISOString().slice(0,10):""}</div>
+      <div class="news-body">
+        <a href="${n.link}" target="_blank">${n.title}</a>
+        <div class="news-meta">${n.publisher||""}</div>
+      </div>
+    </div>
+  `).join(""));
+}
+
+function exportExcel(){
+  if(!STATE.sym) return;
+  const wb=XLSX.utils.book_new();
+  const o=STATE.avOv||{};
+  const fd=STATE.yfSummary?.quoteSummary?.result?.[0]?.financialData||{};
+
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([
+    ["METRIC","VALUE"],
+    ["Company",o.Name],["Sector",o.Sector],["Industry",o.Industry],
+    ["Market Cap",o.MarketCapitalization],["Revenue TTM",o.RevenueTTM],
+    ["EBITDA",o.EBITDA],["Net Income TTM",o.NetIncomeTTM],["EPS TTM",o.EPS],
+    ["P/E",o.PERatio],["Forward P/E",o.ForwardPE],["P/S",o.PriceToSalesRatioTTM],
+    ["P/B",o.PriceToBookRatio],["EV/EBITDA",o.EVToEBITDA],["PEG",o.PEGRatio],
+    ["Operating Margin",o.OperatingMarginTTM],["Net Margin",o.ProfitMargin],
+    ["ROE",o.ReturnOnEquityTTM],["ROA",o.ReturnOnAssetsTTM],
+    ["Analyst Target",fd.targetMeanPrice?.raw],["Recommendation",fd.recommendationKey],
+  ]), "Overview & Ratios");
+
+  const inc=(STATE.yfIncome?.quoteSummary?.result?.[0]?.incomeStatementHistory?.incomeStatementHistory)||[];
+  if(inc.length){
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([
+      ["Metric",...inc.slice(0,4).map(r=>r.endDate?.fmt||"")],
+      ["Total Revenue",...inc.slice(0,4).map(r=>r.totalRevenue?.raw)],
+      ["Gross Profit",...inc.slice(0,4).map(r=>r.grossProfit?.raw)],
+      ["Operating Income",...inc.slice(0,4).map(r=>r.operatingIncome?.raw)],
+      ["Net Income",...inc.slice(0,4).map(r=>r.netIncome?.raw)],
+      ["EPS Diluted",...inc.slice(0,4).map(r=>r.dilutedEPS?.raw)],
+    ]), "Income Statement");
+  }
+
+  const bal=(STATE.yfBalance?.quoteSummary?.result?.[0]?.balanceSheetHistory?.balanceSheetStatements)||[];
+  if(bal.length){
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([
+      ["Metric",...bal.slice(0,4).map(r=>r.endDate?.fmt||"")],
+      ["Total Assets",...bal.slice(0,4).map(r=>r.totalAssets?.raw)],
+      ["Total Liabilities",...bal.slice(0,4).map(r=>r.totalLiab?.raw)],
+      ["Stockholder Equity",...bal.slice(0,4).map(r=>r.totalStockholderEquity?.raw)],
+      ["Cash",...bal.slice(0,4).map(r=>r.cash?.raw)],
+      ["Total Debt",...bal.slice(0,4).map(r=>r.shortLongTermDebt?.raw)],
+    ]), "Balance Sheet");
+  }
+
+  const cf=(STATE.yfCF?.quoteSummary?.result?.[0]?.cashflowStatementHistory?.cashflowStatements)||[];
+  if(cf.length){
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([
+      ["Metric",...cf.slice(0,4).map(r=>r.endDate?.fmt||"")],
+      ["Operating CF",...cf.slice(0,4).map(r=>r.totalCashFromOperatingActivities?.raw)],
+      ["Capex",...cf.slice(0,4).map(r=>r.capitalExpenditures?.raw)],
+      ["Free Cash Flow",...cf.slice(0,4).map(r=>r.freeCashFlow?.raw)],
+      ["Dividends Paid",...cf.slice(0,4).map(r=>r.dividendsPaid?.raw)],
+      ["Stock Buybacks",...cf.slice(0,4).map(r=>r.repurchaseOfStock?.raw)],
+    ]), "Cash Flow");
+  }
+
+  XLSX.writeFile(wb,`${STATE.sym}_Terminal_${new Date().toISOString().slice(0,10)}.xlsx`);
+}
+
+loadTicker();
+</script>
+</body>
+</html>
